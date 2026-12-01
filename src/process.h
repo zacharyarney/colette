@@ -3,6 +3,7 @@
 
 #include "args.h"
 #include "errors.h"
+#include "files.h"
 #include <stdio.h>
 
 enum FileType { FILE_TYPE_UNKNOWN, FILE_TYPE_DIRECTORY, FILE_TYPE_REGULAR };
@@ -42,10 +43,9 @@ struct FileIterator {
  * */
 struct ProcessContext {
     char *currentFilePath;
-    char *outPath;
-    FILE *outFile;
     enum FileType currentFileType;
     enum ProcessContextStatus status;
+    struct AtomicWriteContext writeContext;
 };
 
 /* *

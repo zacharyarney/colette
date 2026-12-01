@@ -28,7 +28,7 @@ static struct option longOpts[] = {
     {"title", required_argument, NULL, 't'},
     {"prefix", required_argument, NULL, 'p'},
     // {"output", required_argument, NULL, 'o'},
-    {0, 0, 0, 0}  // array terminator
+    {0, 0, 0, 0} // array terminator
 };
 
 static const char *argErrorToString(enum ArgError error) {
@@ -78,7 +78,7 @@ static bool isValidFilenameChar(char c) {
 }
 
 static unsigned int
-stringToUint(const char *str, char **endptr, bool *success) {
+stringToUint(const char *str, char **endPtr, bool *success) {
     if (!str || !success) {
         if (success) {
             *success = false;
@@ -87,7 +87,7 @@ stringToUint(const char *str, char **endptr, bool *success) {
     }
 
     errno = 0;
-    unsigned long value = strtoul(str, endptr, 10);
+    unsigned long value = strtoul(str, endPtr, 10);
     if (errno == ERANGE || value > UINT_MAX) {
         *success = false;
         return 0;
@@ -103,9 +103,9 @@ static char *validateDirectory(char *directoryArg, enum ArgError *status) {
     char *directory = directoryArg ? directoryArg : ".";
 
     /* *
-    * null pointer in resolved_name arg mallocs buffer for return value
-    * rememeber to free()!
-    * */
+     * null pointer in resolved_name arg mallocs buffer for return value
+     * remember to free()!
+     * */
     resolvedPath = realpath(directory, NULL);
     if (resolvedPath == NULL) {
         *status = ARG_INVALID_DIR;
@@ -142,10 +142,10 @@ static enum ProcessMode validateModes(struct Arguments *args,
 }
 
 static unsigned int validatePadding(char *paddingArg, enum ArgError *status) {
-    char *endptr;
+    char *endPtr;
     bool success;
-    unsigned int padding = stringToUint(paddingArg, &endptr, &success);
-    if (!success || *endptr != '\0') {
+    unsigned int padding = stringToUint(paddingArg, &endPtr, &success);
+    if (!success || *endPtr != '\0') {
         *status = ARG_INVALID_PADDING;
     } else if (padding <= 0 || padding > 10) {
         *status = ARG_PADDING_RANGE;
@@ -163,7 +163,7 @@ static char *validateTitle(char *titleArg, enum ArgError *status) {
     }
 
     size_t titleLen = strlen(titleArg);
-    size_t outLen = titleLen + 3;  // title + underscores + null terminator
+    size_t outLen = titleLen + 3; // title + underscores + null terminator
 
     if (outLen > COLETTE_NAME_BUF_SIZE) {
         *status = ARG_INVALID_TITLE;
@@ -175,12 +175,8 @@ static char *validateTitle(char *titleArg, enum ArgError *status) {
         *status = ARG_MEMORY_ERROR;
         return NULL;
     }
-
     // build output title
-    titleBuf[0] = '_';
-    memcpy(titleBuf + 1, titleArg, titleLen);
-    titleBuf[titleLen + 1] = '_';
-    titleBuf[titleLen + 2] = '\0';
+    snprintf(titleBuf, outLen, "_%s_", titleArg);
 
     for (size_t i = 1; i < outLen - 1; i++) {
         if (!isValidFilenameChar(titleBuf[i])) {
@@ -227,6 +223,7 @@ struct Arguments parseArgs(int argc, char **argv) {
         case '?':
             args.status = ARG_INVALID_OPT;
             break;
+        default: ;
         }
     }
 
@@ -239,7 +236,8 @@ struct Arguments parseArgs(int argc, char **argv) {
             memcpy(args.title, defaultTitle, defaultTitleLen);
         }
     }
-    // After optional args are parsed, optint points to first non-optional arg.
+
+    // After optional args are parsed, optind points to first non-optional arg.
     // This allows us to set args->directory to DIRECTORY.
     args.directory = validateDirectory(argv[optind], &args.status);
     if (args.status != ARG_SUCCESS) {

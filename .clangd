@@ -1,6 +1,6 @@
 CompileFlags:
   CompilationDatabase: .
-  Add: [-Wall, -Wextra, -std=c11, -pedantic]
+  Add: [-Wall, -Wextra, -std=c99, -pedantic]
 Language:
   C
 Diagnostics:

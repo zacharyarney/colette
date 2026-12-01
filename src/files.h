@@ -1,10 +1,30 @@
 #ifndef FILES_H
 #define FILES_H
 
+#include "constants.h"
 #include "errors.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <sys/stat.h>
+
+/* *
+ * AtomicWriteStatus provides possible statuses for the atomic write process.
+ * */
+enum AtomicWriteStatus { UNINIT, OPEN, COMMITTED, ABORTED, FAILED };
+
+/* *
+ * AtomicWriteContext holds all the necessary context for an atomic file write
+ * operation. This includes the target file path, temp file path, directory fd,
+ * write stream and status.
+ * */
+struct AtomicWriteContext {
+    char outPath[COLETTE_PATH_BUF_SIZE];
+    char tempPath[COLETTE_PATH_BUF_SIZE];
+    int dirFd;
+    FILE *outFile;
+    enum AtomicWriteStatus status;
+    mode_t mode;
+};
 
 /* *
  * Determines if a file or directory is to be included in the final output.
@@ -132,4 +152,43 @@ int joinExtension(char *buffer,
                   size_t buffSize,
                   const char *file,
                   const char *ext);
+
+/* *
+ * Opens parent directory, creates temp file to write to, checks and records
+ * target file st_mode, sets a FILE * stream and sets the atomic write status.
+ *
+ * @param  context     AtomicWriteContext
+ *
+ * @return  int
+ *          0          on success
+ *         -1          on error
+ *
+ * */
+int beginAtomicWrite(struct AtomicWriteContext *context);
+
+/* *
+ * Flushes file data to disk, closes stream, sets permissions, renames temp file 
+ * to output file name, flushes directory entry to disk.
+ *
+ * @param  context     AtomicWriteContext
+ *
+ * @return  int
+ *          0          on success
+ *         -1          on error
+ *
+ * */
+int commitAtomicWrite(struct AtomicWriteContext *context);
+
+/* *
+ * Cleans up after beginAtomicWrite failure.
+ *
+ * @param  context     AtomicWriteContext
+ *
+ * @return  int
+ *          0          on success
+ *         -1          on error
+ *
+ * */
+int abortAtomicWrite(struct AtomicWriteContext *context);
+
 #endif /* FILES_H */

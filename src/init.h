@@ -1,8 +1,6 @@
 #ifndef INIT_H
 #define INIT_H
 
-#include <stdlib.h>
-
 struct InitQueue {
     char *dirPath;
     struct InitQueue *next;

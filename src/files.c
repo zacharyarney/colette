@@ -4,12 +4,12 @@
 #include "reporting.h"
 #include <errno.h>
 #include <libgen.h>
-#include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static const char *SUPPORTED_FILE_EXTENSIONS[] = {
     ".md",
@@ -66,7 +66,7 @@ bool isIncluded(const char *fileName) {
         return false;
     }
     /* *
-     * TODO: Handle comments better ya dingus 
+     * TODO: Handle comments better ya dingus
      * */
     if (fileName[0] == '#') {
         return false;
@@ -146,6 +146,8 @@ int getBasename(char *buffer, const char *path, size_t size) {
     return 0;
 }
 
+// int getPathname()
+
 int handlePathBufTrailingSlashPad(const char *path, size_t pathLen) {
     bool hasTrailingSlash = (path[pathLen - 1] == '/');
     return hasTrailingSlash ? 1 : 2; // slash and null terminator
@@ -162,6 +164,7 @@ int joinPath(char *buffer, size_t buffSize, const char *dir, const char *file) {
     }
     if (dir[0] == '\0' || file[0] == '\0') {
         reportFileError(PATH_OP_VALIDATE, "path joining");
+
         return -1;
     }
 
@@ -261,6 +264,39 @@ int joinExtension(char *buffer,
     memcpy(buffer, file, fileLen);
     memcpy(buffer + fileLen, ext, extLen); // copy ext at end of file in buffer
     buffer[fileLen + extLen] = '\0';
+
+    return 0;
+}
+
+int beginAtomicWrite(struct AtomicWriteContext *writeContext) {
+    snprintf(writeContext->tempPath,
+             COLETTE_PATH_BUF_SIZE,
+             "%s.XXXXXX",
+             writeContext->outPath);
+    int fd = mkstemp(writeContext->tempPath);
+    if (fd == -1) {
+        return -1;
+    }
+    FILE *outFile = fdopen(fd, "w");
+    if (!outFile) {
+        close(fd);
+        return -1;
+    }
+
+    struct stat statBuf;
+    errno = 0;
+    if (lstat(writeContext->outPath, &statBuf) == 0) {
+        writeContext->mode = statBuf.st_mode;
+    } else if (errno == ENOENT) {
+        writeContext->mode = 0666; // give file all permissions umask allows
+    } else {
+        fclose(outFile);
+        unlink(writeContext->tempPath);
+        return -1;
+    }
+
+    writeContext->outFile = outFile;
+    writeContext->status = OPEN;
 
     return 0;
 }

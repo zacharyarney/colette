@@ -25,12 +25,8 @@ static void freeProcessContext(struct ProcessContext *context) {
         free(context->currentFilePath);
         context->currentFilePath = NULL;
     }
-    if (context->outPath) {
-        free(context->outPath);
-        context->outPath = NULL;
-    }
-    if (context->outFile) {
-        fclose(context->outFile);
+    if (context->writeContext.outFile) {
+        fclose(context->writeContext.outFile);
     }
 }
 
@@ -64,15 +60,10 @@ static void freeProjectState(struct ProjectState *state) {
 static struct ProcessContext initProcessContext(void) {
     struct ProcessContext context = {.currentFilePath =
                                          malloc(COLETTE_PATH_BUF_SIZE),
-                                     .outPath = malloc(COLETTE_PATH_BUF_SIZE),
-                                     .outFile = NULL,
                                      .status = CTX_SUCCESS};
 
-    if (!context.currentFilePath || !context.outPath) {
-        free(context.currentFilePath);
-        free(context.outPath);
+    if (!context.currentFilePath) {
         context.currentFilePath = NULL;
-        context.outPath = NULL;
         context.currentFileType = FILE_TYPE_UNKNOWN;
         context.status = CTX_FAILURE;
     }
@@ -200,11 +191,6 @@ static int setOutput(struct Arguments *args, struct ProjectState *state) {
         return 0;
     }
 
-    if (state->context.outPath) {
-        free(state->context.outPath);
-        state->context.outPath = NULL;
-    }
-
     size_t dirPathLen = strlen(args->directory);
     size_t titleLen = strlen(args->title);
     int extraChars = handlePathBufTrailingSlashPad(args->directory, dirPathLen);
@@ -236,7 +222,11 @@ static int setOutput(struct Arguments *args, struct ProjectState *state) {
             free(outPath);
             return -1;
         }
-        state->context.outPath = outPath;
+        memcpy(state->context.writeContext.outPath,
+               outPath,
+               COLETTE_PATH_BUF_SIZE - 1);
+        state->context.writeContext.outPath[COLETTE_PATH_BUF_SIZE - 1] = '\0';
+        free(outPath);
     } else if (args->mode == MODE_COLLATE) {
         char extension_PLACEHOLDER[] = ".md";
         size_t extensionLen = strlen(extension_PLACEHOLDER) + 1;
@@ -283,19 +273,25 @@ static int setOutput(struct Arguments *args, struct ProjectState *state) {
             free(outFilePath);
             return -1;
         }
-        state->context.outPath = outFilePath;
+        memcpy(state->context.writeContext.outPath,
+               outFilePath,
+               COLETTE_PATH_BUF_SIZE - 1);
+        state->context.writeContext.outPath[COLETTE_PATH_BUF_SIZE - 1] = '\0';
+        free(outFilePath);
 
         errno = 0;
-        FILE *outFile = fopen(state->context.outPath, "w");
-        if (!outFile) {
+        if (beginAtomicWrite(&state->context.writeContext)) {
+            // TODO: Not sure yet!!
+            commitAtomicWrite();
+        } else {
             reportProcessError(PROCESS_OP_CTX_OUTPUT,
                                args->directory,
                                PROC_ERR_INVALID_OUTPUT);
             free(outPath);
             free(outFilePath);
-            return -1;
+
+            state->context.writeContext.outFile = outFile;
         }
-        state->context.outFile = outFile;
 
         free(outPath);
     } else {
@@ -327,7 +323,8 @@ static FILE *openIndexFile(const char *indexFileDir) {
     return indexFile;
 }
 
-static int appendIndexState(struct FileIterator *iter, const char *indexFileDir) {
+static int appendIndexState(struct FileIterator *iter,
+                            const char *indexFileDir) {
     if (!iter || !indexFileDir) {
         reportProcessError(PROCESS_OP_ITER_PUSH, NULL, PROC_ERR_INVALID_STATE);
         return -1;
@@ -422,7 +419,7 @@ static struct IndexState *popIndexState(struct FileIterator *iter) {
 }
 
 static enum FileIteratorStatus getNextFile(struct FileIterator *iter,
-                                    struct ProcessContext *context) {
+                                           struct ProcessContext *context) {
     if (!iter || !context) {
         reportProcessError(PROCESS_OP_ITER_NEXT, NULL, PROC_ERR_INVALID_STATE);
         return ITER_FAILURE;
@@ -498,7 +495,7 @@ static enum FileHandlerStatus handleCollate(struct ProcessContext *context) {
     if (!context) {
         return HANDLER_FAILURE;
     }
-    if (!context->outFile) {
+    if (!context->writeContext.outFile) {
         return HANDLER_FAILURE;
     }
 
@@ -522,7 +519,8 @@ static enum FileHandlerStatus handleCollate(struct ProcessContext *context) {
 
     errno = 0;
     while ((bytesRead = fread(inBuffer, 1, sizeof(inBuffer), file)) > 0) {
-        size_t bytesWritten = fwrite(inBuffer, 1, bytesRead, context->outFile);
+        size_t bytesWritten =
+            fwrite(inBuffer, 1, bytesRead, context->writeContext.outFile);
         if (bytesWritten != bytesRead) {
             reportFileError(FILE_OP_WRITE, context->currentFilePath);
             fclose(file);
@@ -538,11 +536,11 @@ static enum FileHandlerStatus handleCollate(struct ProcessContext *context) {
 
     /* *
      * TODO: User should be able to configure the separator between files. This
-     * could be a really useful feature for clearly delimiting chapters with 
+     * could be a really useful feature for clearly delimiting chapters with
      * multiple newlines or a horizontal line or even using the file name as a
-     * header. 
+     * header.
      * */
-    if (fprintf(context->outFile, "\n") != 1) {
+    if (fprintf(context->writeContext.outFile, "\n") != 1) {
         reportFileError(FILE_OP_WRITE, context->currentFilePath);
         fclose(file);
         return HANDLER_FAILURE;
@@ -612,9 +610,6 @@ int processProject(struct Arguments *args) {
     if (setOutput(args, &state) != 0) {
         freeProjectState(&state);
         return -1;
-    }
-    if (args->initMode) {
-        handleInit(args->directory);
     }
 
     while ((state.iter.status = getNextFile(&state.iter, &state.context)) !=
